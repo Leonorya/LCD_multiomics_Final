@@ -10,12 +10,12 @@ MIN_MEAN_ABUNDANCE <- 0.001              # species compared at week 24 (mean rel
 TOP_SPECIES        <- 15                 # species shown in the composition plot
 
 # ---------------- Part 2: remission LMM (Figure 6A; Tables S11.1-S11.2) ----------------
-# omics_z ~ remission + visit + age + sex + baseline BMI + (1 | participant).
+# omics_z ~ remission + visit + age + sex + diet_group + baseline_bmi + baseline_hba1c + (1 | participant).
 fit_remission_lmm <- function(x, d) {
   d$x <- x
   d <- d[stats::complete.cases(d), ]
   converged <- TRUE
-  fit <- tryCatch(withCallingHandlers(suppressMessages(lmerTest::lmer(x ~ remission + visit + age + sex + baseline_bmi + baseline_hba1c + (1 | id), data = d)),
+  fit <- tryCatch(withCallingHandlers(suppressMessages(lmerTest::lmer(x ~ remission + visit + age + sex + diet_group + baseline_bmi + baseline_hba1c + (1 | id), data = d)),
                     warning = function(w) { converged <<- FALSE; invokeRestart("muffleWarning") }), error = function(e) NULL)
   if (is.null(fit)) return(c(beta = NA, ci_low = NA, ci_high = NA, p = NA, converged = FALSE))
   co <- summary(fit)$coefficients["remission", ]
