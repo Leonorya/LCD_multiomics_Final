@@ -9,16 +9,18 @@ REMISSION_VISITS  <- c("0", "12", "24")   # no participant was in remission at b
 MIN_MEAN_ABUNDANCE <- 0.001              # species compared at week 24 (mean relative abundance >= 0.1%)
 TOP_SPECIES        <- 15                 # species shown in the composition plot
 
-# ---------------- Part 2: remission GLMM (Figure 6A; Tables S11.1-S11.2) ----------------
-# remission ~ omics_z + visit + age + sex + baseline BMI + baseline HbA1c + (1 | participant), binomial.
-fit_remission_glmm <- function(x, d) {
+# ---------------- Part 2: remission LMM (Figure 6A; Tables S11.1-S11.2) ----------------
+# omics_z ~ remission + visit + age + sex + baseline BMI + (1 | participant).
+fit_remission_lmm <- function(x, d) {
   d$x <- x
   d <- d[stats::complete.cases(d), ]
-  fit <- tryCatch(suppressWarnings(suppressMessages(lme4::glmer(remission ~ x + visit + age + sex + baseline_bmi + baseline_hba1c + (1 | id),
-                    data = d, family = stats::binomial))), error = function(e) NULL)
-  if (is.null(fit)) return(c(beta = NA, se = NA, p = NA))
-  co <- summary(fit)$coefficients["x", ]
-  c(beta = co[["Estimate"]], se = co[["Std. Error"]], p = co[["Pr(>|z|)"]])
+  converged <- TRUE
+  fit <- tryCatch(withCallingHandlers(suppressMessages(lmerTest::lmer(x ~ remission + visit + age + sex + baseline_bmi + baseline_hba1c + (1 | id), data = d)),
+                    warning = function(w) { converged <<- FALSE; invokeRestart("muffleWarning") }), error = function(e) NULL)
+  if (is.null(fit)) return(c(beta = NA, ci_low = NA, ci_high = NA, p = NA, converged = FALSE))
+  co <- summary(fit)$coefficients["remission", ]
+  ci <- co[["Estimate"]] + c(-1, 1) * stats::qt(0.975, co[["df"]]) * co[["Std. Error"]]
+  c(beta = co[["Estimate"]], ci_low = ci[1], ci_high = ci[2], p = co[["Pr(>|t|)"]], converged = converged)
 }
 remission <- rbind_list(lapply(LAYERS, function(layer) {
   prep <- load_layer(layer); meta <- prep$metadata; ids <- time_responsive_ids(layer)
@@ -26,14 +28,11 @@ remission <- rbind_list(lapply(LAYERS, function(layer) {
   keep <- meta$visit %in% REMISSION_VISITS
   d <- data.frame(remission = ifelse(meta$visit == "0", 0, meta$remission), id = factor(meta$participant_id),
                   visit = factor(meta$visit), age = meta$age, sex = factor(meta$sex),
-                  baseline_bmi = base$bmi[match(meta$participant_id, base$participant_id)],
-                  baseline_hba1c = base$hba1c[match(meta$participant_id, base$participant_id)])[keep, ]
+                  baseline_bmi = base$bmi[match(meta$participant_id, base$participant_id)])[keep, ]
   d$visit <- droplevels(d$visit)
-  fits <- par_map(ids, function(id, z, d) fit_remission_glmm(z[, id], d), z = prep$z[keep, , drop = FALSE], d = d, packages = "lme4")
+  fits <- par_map(ids, function(id, z, d) fit_remission_lmm(z[, id], d), z = prep$z[keep, , drop = FALSE], d = d)
   res <- data.frame(layer = layer, feature_id = ids, rbind_list(fits))
   res$fdr <- stats::p.adjust(res$p, "BH")   # within layer
-  # Standardized beta: signed rank-based normal score within layer.
-  res$std_beta <- sign(res$beta) * stats::qnorm(0.5 + 0.5 * (rank(abs(res$beta), na.last = "keep") - 0.5) / sum(is.finite(res$beta)))
   res
 }))
 
@@ -43,14 +42,14 @@ remission_enrichment <- rbind_list(lapply(c("pbmc_transcriptome", "serum_proteom
   r <- remission[remission$layer == layer, ]
   prep <- load_layer(layer)
   if (layer == "fecal_metabolome" && is.null(prep$annotation$kegg_id)) prep$annotation$kegg_id <- match_kegg_by_name(prep$annotation$feature_name)
-  kegg_ora_layer(layer, list(Remission = r$feature_id[is_sig(r$fdr)]), colnames(prep$z), prep$annotation)
+  kegg_ora_layer(layer, list(Remission = r$feature_id[is_sig(r$p)]), colnames(prep$z), prep$annotation)
 }))
 
 # ---------------- Part 4: agreement with the longitudinal HbA1c association (Figure 6D; Table S11.5) ----------------
-# Concordant: higher odds of remission with a negative HbA1c association, or lower odds with a positive association.
+# Concordant: positive remission association with a negative HbA1c association, or vice versa.
 model2 <- read_result("clinical_association", "model2.rds")$model2
 hba1c <- model2[model2$trait == "hba1c", ]
-concordance <- remission[is_sig(remission$fdr), ]
+concordance <- remission[is_sig(remission$p), ]
 concordance$beta_hba1c <- hba1c$beta[match(paste(concordance$layer, concordance$feature_id), paste(hba1c$layer, hba1c$feature_id))]
 concordance$concordant <- sign(concordance$beta) == -sign(concordance$beta_hba1c)
 concordance_by_layer <- stats::aggregate(concordant ~ layer, concordance, function(x) 100 * mean(x))
