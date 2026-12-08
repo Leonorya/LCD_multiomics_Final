@@ -82,7 +82,7 @@ plot_set_network <- function(set, flag) {
 p_e <- plot_set_network("Adiposity", "adiposity")
 p_f <- plot_set_network("Glycemia", "glycemia")
 
-figure <- ((p_a + labs(title = "(A) Feature–trait associations")) / (p_b + labs(title = "(B) Associations per omics layer")) + plot_layout(heights = c(3.3, 1))) |
-  (((p_c + labs(title = "(C) Top associations")) | (p_d + labs(title = "(D) KEGG pathways"))) /
-     ((p_e + labs(title = "(E) Adiposity network")) | (p_f + labs(title = "(F) Glycemia network"))))
+figure <- ((p_a + panel_label("(A)")) / (p_b + panel_label("(B)")) + plot_layout(heights = c(3.3, 1))) |
+  (((p_c + panel_label("(C)")) | (p_d + panel_label("(D)"))) /
+     ((p_e + panel_label("(E)")) | (p_f + panel_label("(F)"))))
 save_figure(figure, "Figure5", 297, 210)

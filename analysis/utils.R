@@ -20,6 +20,7 @@ NAVMIX_K <- c(pbmc_transcriptome = 5, serum_proteome = 3, serum_metabolome = 5,
 CLINICAL_TRAITS  <- c("bmi", "liver_fat", "pancreatic_fat", "hba1c", "fpg", "homa2_ir")
 ADIPOSITY_TRAITS <- CLINICAL_TRAITS[1:3]
 GLYCEMIC_TRAITS  <- CLINICAL_TRAITS[4:6]
+REMISSION_VISITS <- c("0", "12", "24")   # no participant was in remission at baseline
 
 # ---------------- Part 2: input/output ----------------
 result_path <- function(...) {
@@ -123,6 +124,43 @@ summarize_modification <- function(d) {
   data.frame(tested = nrow(d), interaction_fdr05 = sum(d$fdr_interaction < 0.05, na.rm = TRUE),
              correlation_w24 = stats::cor(d$beta_w24_level1, d$beta_w24_level2, use = "complete.obs"),
              same_direction_pct = 100 * mean(sign(d$beta_w24_level1) == sign(d$beta_w24_level2), na.rm = TRUE))
+}
+
+# Clinical trait model: clinical_z ~ omics_z + visit + age + sex + diet + (1 | participant); optionally + time-varying BMI (bmi_z).
+fit_trait_lmm <- function(y, x, meta, bmi_z = NULL) {
+  d <- model_frame(y, meta); d$x <- x
+  if (!is.null(bmi_z)) d$bmi_z <- bmi_z
+  d <- d[stats::complete.cases(d), ]; d$visit <- droplevels(d$visit)
+  formula <- if (is.null(bmi_z)) y ~ x + visit + age + sex + diet + (1 | id) else y ~ x + bmi_z + visit + age + sex + diet + (1 | id)
+  fit <- tryCatch(suppressMessages(lmerTest::lmer(formula, data = d, REML = FALSE, control = lme4::lmerControl(optimizer = "bobyqa"))),
+                  error = function(e) NULL)
+  if (is.null(fit)) return(c(beta = NA, se = NA, df = NA, p = NA))
+  co <- summary(fit)$coefficients["x", ]
+  c(beta = co[["Estimate"]], se = co[["Std. Error"]], df = co[["df"]], p = co[["Pr(>|t|)"]])
+}
+
+# Remission model, visits 0, 12 and 24:
+# omics_z ~ remission + visit + age + sex + diet + baseline BMI + baseline HbA1c + (1 | participant).
+remission_frame <- function(meta) {
+  base <- meta[meta$visit == "0", ]
+  b <- match(meta$participant_id, base$participant_id)
+  keep <- meta$visit %in% REMISSION_VISITS
+  d <- data.frame(remission = ifelse(meta$visit == "0", 0, meta$remission), id = factor(meta$participant_id),
+                  visit = factor(meta$visit), age = meta$age, sex = factor(meta$sex), diet = factor(meta$diet_group),
+                  baseline_bmi = base$bmi[b], baseline_hba1c = base$hba1c[b])[keep, ]
+  d$visit <- droplevels(d$visit)
+  list(data = d, keep = keep)
+}
+fit_remission_lmm <- function(x, d) {
+  d$x <- x
+  d <- d[stats::complete.cases(d), ]
+  converged <- TRUE
+  fit <- tryCatch(withCallingHandlers(suppressMessages(lmerTest::lmer(x ~ remission + visit + age + sex + diet + baseline_bmi + baseline_hba1c + (1 | id), data = d)),
+                    warning = function(w) { converged <<- FALSE; invokeRestart("muffleWarning") }), error = function(e) NULL)
+  if (is.null(fit)) return(c(beta = NA, ci_low = NA, ci_high = NA, p = NA, converged = FALSE))
+  co <- summary(fit)$coefficients["remission", ]
+  ci <- co[["Estimate"]] + c(-1, 1) * stats::qt(0.975, co[["df"]]) * co[["Std. Error"]]
+  c(beta = co[["Estimate"]], ci_low = ci[1], ci_high = ci[2], p = co[["Pr(>|t|)"]], converged = converged)
 }
 
 # ---------------- Part 5: trajectory clustering (NAvMix) ----------------

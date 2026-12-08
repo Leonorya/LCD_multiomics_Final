@@ -36,6 +36,8 @@ theme_paper <- function(base_size = 7) {
           plot.title = element_text(size = base_size + 0.5, face = "bold"), legend.position = "bottom")
 }
 theme_set(theme_paper())
+# Panel label, e.g. "(A)": 8 pt, regular.
+panel_label <- function(label) list(labs(title = label), theme(plot.title = element_text(size = 8, face = "plain")))
 save_figure <- function(plot, name, width_mm, height_mm) {
   dir.create(FIGURE_DIR, showWarnings = FALSE)
   ggsave(file.path(FIGURE_DIR, paste0(name, ".pdf")), plot, width = width_mm, height = height_mm, units = "mm", device = grDevices::cairo_pdf)

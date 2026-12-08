@@ -5,23 +5,23 @@ res <- read_result("remission", "remission.rds")
 
 # ---------------- Panel A: remission associations per layer ----------------
 r <- res$remission
-r$log_fdr <- pmin(-log10(r$fdr), 20)
+r$log_p <- -log10(r$p)
 r$layer <- factor(r$layer, LAYERS)
-r$class <- ifelse(is_sig(r$fdr), ifelse(r$beta > 0, "Higher odds of remission (FDR-adjusted P < 0.05)", "Lower odds of remission (FDR-adjusted P < 0.05)"), "Not significant")
+r$class <- ifelse(is_sig(r$p), ifelse(r$beta > 0, "Positively associated with remission (P < 0.05)", "Negatively associated with remission (P < 0.05)"), "Not significant")
 r$label <- NA_character_
 for (layer in unique(r$layer)) r$label[r$layer == layer] <- feature_label(as.character(layer), r$feature_id[r$layer == layer])
 candidates <- r[r$class != "Not significant" & labelable(as.character(r$layer), r$feature_id), ]
 labels <- rbind_list(lapply(split(candidates, candidates$layer, drop = TRUE),
-                            function(d) head(d[order(-(abs(d$std_beta) + d$log_fdr / 20)), ], 6)))
-p_a <- ggplot(r, aes(std_beta, log_fdr)) +
+                            function(d) head(d[order(d$p), ], 6)))
+p_a <- ggplot(r, aes(beta, log_p)) +
   geom_hline(yintercept = -log10(0.05), linetype = 2, colour = "grey40", linewidth = 0.3) +
   geom_vline(xintercept = 0, linetype = 2, colour = "grey40", linewidth = 0.3) +
   geom_point(data = r[r$class == "Not significant", ], colour = "grey80", size = 0.9) +
   geom_point(data = r[r$class != "Not significant", ], aes(fill = class), shape = 21, colour = "white", size = 1.5, stroke = 0.15) +
   ggrepel::geom_label_repel(data = labels, aes(label = label), size = 1.6, label.size = 0.15, min.segment.length = 0, seed = SEED) +
   facet_wrap(~layer, nrow = 2, labeller = as_labeller(LAYER_LABELS)) +
-  scale_fill_manual(values = c(`Higher odds of remission (FDR-adjusted P < 0.05)` = DIVERGING[["high"]], `Lower odds of remission (FDR-adjusted P < 0.05)` = DIVERGING[["low"]]), name = NULL) +
-  labs(x = "Standardized β", y = "−log10(FDR-adjusted P)") +
+  scale_fill_manual(values = c(`Positively associated with remission (P < 0.05)` = DIVERGING[["high"]], `Negatively associated with remission (P < 0.05)` = DIVERGING[["low"]]), name = NULL) +
+  labs(x = "β", y = "−log10(P)") +
   theme(panel.border = element_rect(fill = NA, linewidth = 0.4))
 
 # ---------------- Panel B: mean gut species composition by week-24 remission status ----------------
@@ -48,8 +48,7 @@ p_c <- ggplot(top, aes(log2_fold_change, stats::reorder(species, -p), fill = log
 
 # ---------------- Panel D: agreement with the longitudinal HbA1c association ----------------
 con <- res$concordance
-con$std_beta <- r$std_beta[match(paste(con$layer, con$feature_id), paste(r$layer, r$feature_id))]
-p_d <- ggplot(con, aes(std_beta, beta_hba1c, fill = layer)) +
+p_d <- ggplot(con, aes(beta, beta_hba1c, fill = layer)) +
   annotate("rect", xmin = 0, xmax = Inf, ymin = -Inf, ymax = 0, fill = "grey95") +
   annotate("rect", xmin = -Inf, xmax = 0, ymin = 0, ymax = Inf, fill = "grey95") +   # concordant quadrants
   geom_hline(yintercept = 0, colour = "grey60", linewidth = 0.25) + geom_vline(xintercept = 0, colour = "grey60", linewidth = 0.25) +
@@ -57,10 +56,10 @@ p_d <- ggplot(con, aes(std_beta, beta_hba1c, fill = layer)) +
   annotate("text", x = Inf, y = Inf, hjust = 1.05, vjust = 1.4, size = 1.9,
            label = sprintf("Concordant (shaded): %.0f%% of %d", 100 * mean(con$concordant, na.rm = TRUE), nrow(con))) +
   scale_fill_manual(values = LAYER_COLORS, labels = LAYER_LABELS, name = NULL) +
-  labs(x = "Remission standardized β", y = "Longitudinal HbA1c association β")
+  labs(x = "Remission β", y = "Longitudinal HbA1c association β")
 
-figure <- (p_a + labs(title = "(A) Multi-omic features associated with T2D remission")) /
-  ((p_b + labs(title = "(B) Gut microbiome composition by remission status")) |
-     ((p_c + labs(title = "(C) Species differing at W24")) / (p_d + labs(title = "(D) Agreement with the continuous HbA1c association")))) +
+figure <- (p_a + panel_label("(A)")) /
+  ((p_b + panel_label("(B)")) |
+     ((p_c + panel_label("(C)")) / (p_d + panel_label("(D)")))) +
   plot_layout(heights = c(0.8, 1.3))
 save_figure(figure, "Figure6", 210, 260)

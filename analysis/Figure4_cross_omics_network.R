@@ -1,4 +1,4 @@
-# Figure 4 and Tables S7: cross-omics network of the most time-responsive features.
+# Figure 4 and Tables S38-S41: cross-omics network of the most time-responsive features.
 # Input : results/preprocessed/<layer>.rds, results/time_model/<layer>.rds, data/microbiome/species_kegg_pathways.csv
 # Output: results/network/cross_omics.rds
 source("analysis/utils.R")
@@ -7,7 +7,7 @@ source("analysis/utils.R")
 TOP_N <- 50            # features with the smallest P for the overall time effect per layer
 MIN_MODULE_SIZE <- 3   # modules reported and displayed
 
-# ---------------- Part 2: feature selection and partial repeated-measures correlation (Table S7.1) ----------------
+# ---------------- Part 2: feature selection and partial repeated-measures correlation (Table S38) ----------------
 features <- rbind_list(lapply(LAYERS, function(layer) {
   tm <- load_time(layer)
   tm <- head(tm[tm$time_responsive, ][order(tm$p_global[tm$time_responsive]), ], TOP_N)
@@ -21,7 +21,7 @@ tests$layer2 <- features$layer[match(tests$node2, features$node)]
 tests$cross_layer <- tests$layer1 != tests$layer2
 edges <- tests[is_sig(tests$fdr), ]
 
-# ---------------- Part 3: Louvain modules and cross-layer connectivity (Figure 4A-D; Tables S7.2-S7.3) ----------------
+# ---------------- Part 3: Louvain modules and cross-layer connectivity (Figure 4A-D; Tables S39-S40) ----------------
 graph <- igraph::graph_from_data_frame(data.frame(from = edges$node1, to = edges$node2, weight = abs(edges$r)),
                                        directed = FALSE, vertices = features$node)
 set.seed(SEED)
@@ -38,7 +38,7 @@ cross <- edges[edges$cross_layer, ]
 strength <- tapply(abs(c(cross$r, cross$r)), c(cross$node1, cross$node2), sum)
 features$cross_layer_strength <- ifelse(is.na(strength[features$node]), 0, strength[features$node])
 
-# ---------------- Part 4: KEGG analysis of cross-layer modules (Figure 4E; Table S7.4) ----------------
+# ---------------- Part 4: KEGG analysis of cross-layer modules (Figure 4E; Table S41) ----------------
 # Modules spanning at least two layers; the members of each layer form one feature set.
 species_pathways <- read.csv(file.path(DATA_DIR, "microbiome", "species_kegg_pathways.csv"))
 module_layers <- tapply(features$layer, features$module, function(x) length(unique(x)))

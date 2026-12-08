@@ -1,4 +1,4 @@
-# Figure 3 and Tables S4.2, S5 and S6: gut microbial diversity, trajectory clusters and pathway mapping of the fecal
+# Figure 3 and Tables S22, S27-S30 and S33-S37: gut microbial diversity, trajectory clusters and pathway mapping of the fecal
 # omics layers, and effect modification of trajectory-cluster scores of all six layers.
 # Input : results/preprocessed/<layer>.rds, results/time_model/<layer>.rds, results/navmix/<blood layer>.rds,
 #         data/microbiome/species_relative_abundance.csv, data/microbiome/gene_counts.csv,
@@ -11,7 +11,7 @@ source("analysis/utils.R")
 N_PERMUTATIONS <- 999
 MODIFIERS <- c("diet", "sex", "metformin")
 
-# ---------------- Part 2: alpha diversity and gene count (Figure 3A; Tables S6.1-S6.2) ----------------
+# ---------------- Part 2: alpha diversity and gene count (Figure 3A; Tables S33-S34) ----------------
 meta <- load_layer("fecal_metagenome")$metadata
 species <- read.csv(file.path(DATA_DIR, "microbiome", "species_relative_abundance.csv"), check.names = FALSE)
 gene_counts <- read.csv(file.path(DATA_DIR, "microbiome", "gene_counts.csv"))
@@ -28,20 +28,20 @@ meta$assigned_gene_count <- genes$assigned_gene_count
 meta$unclassified_gene_count <- genes$gene_count - genes$assigned_gene_count
 meta$assigned_gene_fraction <- genes$assigned_gene_count / genes$gene_count
 
-# Table S6.1
+# Table S33
 DESCRIBED <- c("shannon", "simpson", "observed_species", "gene_count", "assigned_gene_count", "unclassified_gene_count", "assigned_gene_fraction")
 alpha_by_visit <- rbind_list(lapply(DESCRIBED, function(m) rbind_list(lapply(VISITS, function(v) { x <- meta[[m]][meta$visit == v]
   data.frame(metric = m, visit = v, mean = mean(x, na.rm = TRUE), sd = stats::sd(x, na.rm = TRUE), median = stats::median(x, na.rm = TRUE),
              q1 = stats::quantile(x, 0.25, na.rm = TRUE), q3 = stats::quantile(x, 0.75, na.rm = TRUE)) }))))
 
-# Table S6.2
+# Table S34
 meta$log10_observed_species <- log10(meta$observed_species)
 meta$log10_gene_count <- log10(meta$gene_count)
 MODELLED <- c("shannon", "simpson", "log10_observed_species", "log10_gene_count")
 alpha_lmm <- rbind_list(lapply(MODELLED, function(m) data.frame(metric = m, t(fit_time_lmm(meta[[m]], meta)))))
 for (p in c("p_w1", "p_w12", "p_w24", "p_global")) alpha_lmm[[sub("^p_", "fdr_", p)]] <- stats::p.adjust(alpha_lmm[[p]], "BH")
 
-# ---------------- Part 3: community composition (Tables S6.3-S6.5) ----------------
+# ---------------- Part 3: community composition (Tables S35-S37) ----------------
 # Aitchison distance: zeros replaced by half the smallest positive abundance of the sample, then CLR.
 half_min_clr <- function(x) t(apply(x, 1, function(r) { r[r <= 0] <- min(r[r > 0]) / 2; r <- r / sum(r); log(r) - mean(log(r)) }))
 # Distance of each sample from the same participant's baseline sample.
@@ -72,7 +72,7 @@ composition <- lapply(names(distances), function(name) {
 saveRDS(list(samples = meta, alpha_by_visit = alpha_by_visit, alpha_lmm = alpha_lmm, composition = stats::setNames(composition, names(distances))),
         result_path("diversity.rds"))
 
-# ---------------- Part 4: NAvMix trajectory clustering (Figure 3B-D; Tables S5.1-S5.3) ----------------
+# ---------------- Part 4: NAvMix trajectory clustering (Figure 3B-D; Tables S27-S29) ----------------
 for (layer in STOOL_LAYERS) {
   nav <- run_navmix(load_layer(layer), time_responsive_ids(layer), NAVMIX_K[[layer]], SEED + match(layer, LAYERS))
   saveRDS(nav, result_path("navmix", paste0(layer, ".rds")))
@@ -81,7 +81,7 @@ for (layer in STOOL_LAYERS) {
 # ---------------- Part 5: features changed at all three post-baseline visits (Figure 3E) ----------------
 saveRDS(rbind_list(lapply(STOOL_LAYERS, all_visit_summary)), result_path("all_visit_summary_stool.rds"))
 
-# ---------------- Part 6: species-to-pathway mapping and fecal metabolite KEGG analysis (Figure 3F; Table S5.4) ----------------
+# ---------------- Part 6: species-to-pathway mapping and fecal metabolite KEGG analysis (Figure 3F; Table S30) ----------------
 # Metatranscriptomic species have no functional annotation and are not tested.
 species_pathways <- read.csv(file.path(DATA_DIR, "microbiome", "species_kegg_pathways.csv"))   # feature_id, pathway_id, pathway
 for (layer in c("fecal_metagenome", "fecal_metabolome")) {
@@ -93,7 +93,7 @@ for (layer in c("fecal_metagenome", "fecal_metabolome")) {
   saveRDS(enrichment, result_path("enrichment", paste0("clusters_", layer, ".rds")))
 }
 
-# ---------------- Part 7: effect modification of trajectory-cluster scores, all six layers (Table S4.2) ----------------
+# ---------------- Part 7: effect modification of trajectory-cluster scores, all six layers (Table S22) ----------------
 medication <- read.csv(file.path(DATA_DIR, "medication.csv"))
 cluster_modification <- rbind_list(lapply(LAYERS, function(layer) {
   scores <- read_result("navmix", paste0(layer, ".rds"))$cluster_scores

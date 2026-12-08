@@ -29,8 +29,8 @@ p_f <- ggplot() +
   scale_fill_gradient2(low = DIVERGING[["low"]], mid = DIVERGING[["mid"]], high = DIVERGING[["high"]], limits = c(-limit, limit), name = "W24 β") +
   scale_size_continuous(range = c(1.4, 4), name = "Degree") + coord_equal() + theme_void(base_size = 7) + theme(legend.position = "bottom")
 
-figure <- (p_a + labs(title = "(A) PBMC transcripts") | p_b + labs(title = "(B) Serum proteins") | p_c + labs(title = "(C) Serum metabolites")) /
-  (p_d + labs(title = "(D) Changed at W1, W12, and W24") | p_e + labs(title = "(E) KEGG pathways of trajectory clusters") |
-     p_f + labs(title = "(F) Protein–protein interaction network")) +
+figure <- (p_a + panel_label("(A)") | p_b + panel_label("(B)") | p_c + panel_label("(C)")) /
+  (p_d + panel_label("(D)") | p_e + panel_label("(E)") |
+     p_f + panel_label("(F)")) +
   plot_layout(heights = c(0.9, 1.1))
 save_figure(figure, "Figure2", 297, 210)

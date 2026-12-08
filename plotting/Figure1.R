@@ -75,9 +75,9 @@ p_e <- ggplot(combos, aes(Freq, factor(layer, rev(LAYERS)), fill = combination))
   scale_x_continuous(labels = scales::percent) + scale_y_discrete(labels = LAYER_LABELS) +
   labs(x = "Share of features changed at ≥1 visit", y = NULL)
 
-figure <- ((p_b1 + labs(title = "(B) Clinical trajectories and response")) | p_b2) /
-  (p_c + labs(title = "(C) Global time-dependent molecular changes")) /
-  ((p_d + labs(title = "(D) Time-specific changes")) | (p_e + labs(title = "(E) Visit combinations of changes"))) +
+figure <- ((p_b1 + panel_label("(B)")) | p_b2) /
+  (p_c + panel_label("(C)")) /
+  ((p_d + panel_label("(D)")) | (p_e + panel_label("(E)"))) +
   plot_layout(heights = c(1.1, 0.8, 1))
 save_figure(figure, "Figure1", 210, 260)
 

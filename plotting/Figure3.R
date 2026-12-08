@@ -44,8 +44,8 @@ p_e <- plot_all_visit_heatmap(STOOL_LAYERS)
 enrichment <- rbind_list(lapply(c("fecal_metagenome", "fecal_metabolome"), function(layer) read_result("enrichment", paste0("clusters_", layer, ".rds"))))
 p_f <- plot_kegg(enrichment, paste(SHORT_LAYER_LABELS[enrichment$layer], sub("^C", "Cluster ", enrichment$set), sep = " · "))
 
-figure <- (p_b + labs(title = "(B) Metagenome") | p_c + labs(title = "(C) Metatranscriptome") | p_d + labs(title = "(D) Fecal metabolites")) /
-  ((p_a1 + labs(title = "(A) Diversity, gene count, and community composition")) / (p_a2 | p_a3) |
-     p_e + labs(title = "(E) Changed at W1, W12, and W24") | p_f + labs(title = "(F) KEGG pathways of trajectory clusters")) +
+figure <- (p_b + panel_label("(B)") | p_c + panel_label("(C)") | p_d + panel_label("(D)")) /
+  ((p_a1 + panel_label("(A)")) / (p_a2 | p_a3) |
+     p_e + panel_label("(E)") | p_f + panel_label("(F)")) +
   plot_layout(heights = c(0.9, 1.1))
 save_figure(figure, "Figure3", 297, 210)

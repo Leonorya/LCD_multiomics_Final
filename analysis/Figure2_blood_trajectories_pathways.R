@@ -1,4 +1,4 @@
-# Figure 2 and Tables S5: trajectory clusters, pathway enrichment and protein interactions of the blood omics layers.
+# Figure 2 and Tables S27-S32: trajectory clusters, pathway enrichment and protein interactions of the blood omics layers.
 # Input : results/preprocessed/<layer>.rds, results/time_model/<layer>.rds
 # Output: results/navmix/<layer>.rds, results/enrichment/clusters_<layer>.rds, results/all_visit_summary_blood.rds,
 #         results/ppi/serum_proteome.rds
@@ -8,7 +8,7 @@ source("analysis/utils.R")
 STRING_VERSION   <- "12.0"
 STRING_MIN_SCORE <- 400   # combined score (medium confidence)
 
-# ---------------- Part 2: NAvMix trajectory clustering (Figure 2A-C; Tables S5.1-S5.3) ----------------
+# ---------------- Part 2: NAvMix trajectory clustering (Figure 2A-C; Tables S27-S29) ----------------
 for (layer in BLOOD_LAYERS) {
   nav <- run_navmix(load_layer(layer), time_responsive_ids(layer), NAVMIX_K[[layer]], SEED + match(layer, LAYERS))
   saveRDS(nav, result_path("navmix", paste0(layer, ".rds")))
@@ -17,7 +17,7 @@ for (layer in BLOOD_LAYERS) {
 # ---------------- Part 3: features changed at all three post-baseline visits (Figure 2D) ----------------
 saveRDS(rbind_list(lapply(BLOOD_LAYERS, all_visit_summary)), result_path("all_visit_summary_blood.rds"))
 
-# ---------------- Part 4: KEGG over-representation analysis of trajectory clusters (Figure 2E; Table S5.4) ----------------
+# ---------------- Part 4: KEGG over-representation analysis of trajectory clusters (Figure 2E; Table S30) ----------------
 for (layer in BLOOD_LAYERS) {
   prep <- load_layer(layer)
   a <- read_result("navmix", paste0(layer, ".rds"))$assignments
@@ -26,7 +26,7 @@ for (layer in BLOOD_LAYERS) {
   saveRDS(enrichment, result_path("enrichment", paste0("clusters_", layer, ".rds")))
 }
 
-# ---------------- Part 5: STRING interactions and k-core decomposition of time-responsive proteins (Figure 2F; Tables S5.5-S5.6) ----------------
+# ---------------- Part 5: STRING interactions and k-core decomposition of time-responsive proteins (Figure 2F; Tables S31-S32) ----------------
 prep <- load_layer("serum_proteome")
 tm <- load_time("serum_proteome")
 proteins <- data.frame(feature_id = tm$feature_id[tm$time_responsive], beta_w24 = tm$beta_w24[tm$time_responsive])

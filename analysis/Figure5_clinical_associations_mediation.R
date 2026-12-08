@@ -1,4 +1,4 @@
-# Figure 5 and Tables S8-S10: longitudinal associations of time-responsive features with clinical traits, adiposity and
+# Figure 5 and Tables S42-S53: longitudinal associations of omics features with clinical traits, adiposity and
 # glycemia feature sets (KEGG and correlation networks), adjustment for time-varying BMI, and mediation analyses.
 # Input : results/preprocessed/<layer>.rds, results/time_model/<layer>.rds, results/navmix/<layer>.rds,
 #         data/microbiome/species_kegg_pathways.csv
@@ -11,21 +11,11 @@ N_BOOT_HIMA      <- 200
 WINDOWS          <- c("12", "24")                  # change from baseline to week 12 and to week 24
 EXPOSURES        <- c("delta_bmi", "delta_weight")
 
-# ---------------- Part 2: longitudinal associations with clinical traits (Figure 5A-C; Tables S8.1-S8.2) ----------------
-# clinical_z ~ omics_z + visit + age + sex + diet + (1 | participant); optionally + time-varying BMI (bmi_z).
-fit_trait_lmm <- function(y, x, meta, bmi_z = NULL) {
-  d <- model_frame(y, meta); d$x <- x
-  if (!is.null(bmi_z)) d$bmi_z <- bmi_z
-  d <- d[stats::complete.cases(d), ]; d$visit <- droplevels(d$visit)
-  formula <- if (is.null(bmi_z)) y ~ x + visit + age + sex + diet + (1 | id) else y ~ x + bmi_z + visit + age + sex + diet + (1 | id)
-  fit <- tryCatch(suppressMessages(lmerTest::lmer(formula, data = d, REML = FALSE, control = lme4::lmerControl(optimizer = "bobyqa"))),
-                  error = function(e) NULL)
-  if (is.null(fit)) return(c(beta = NA, se = NA, df = NA, p = NA))
-  co <- summary(fit)$coefficients["x", ]
-  c(beta = co[["Estimate"]], se = co[["Std. Error"]], df = co[["df"]], p = co[["Pr(>|t|)"]])
-}
-associate <- function(traits, adjust_bmi) rbind_list(lapply(LAYERS, function(layer) {
-  prep <- load_layer(layer); ids <- time_responsive_ids(layer); meta <- prep$metadata
+# ---------------- Part 2: longitudinal associations with clinical traits (Figure 5A-C; Tables S42-S44) ----------------
+# fit_trait_lmm() in utils.R. Time-responsive features (Tables S42-S43) and all features (Table S44).
+associate <- function(traits, adjust_bmi, all_features = FALSE) rbind_list(lapply(LAYERS, function(layer) {
+  prep <- load_layer(layer); meta <- prep$metadata
+  ids <- if (all_features) colnames(prep$z) else time_responsive_ids(layer)
   bmi_z <- if (adjust_bmi) baseline_zscore_vector(meta$bmi, meta$visit) else NULL   # traits standardized within each layer's samples
   rbind_list(lapply(traits, function(trait) {
     y <- baseline_zscore_vector(meta[[trait]], meta$visit)
@@ -38,7 +28,14 @@ associate <- function(traits, adjust_bmi) rbind_list(lapply(LAYERS, function(lay
 model2 <- associate(CLINICAL_TRAITS, adjust_bmi = FALSE)
 significant <- model2[is_sig(model2$fdr), ]
 
-# Adiposity- and glycemia-associated features (Table S9.1).
+# All features: P values adjusted across all features within each layer and trait (Table S44).
+model_all <- associate(CLINICAL_TRAITS, adjust_bmi = FALSE, all_features = TRUE)
+ref <- match(paste(model_all$layer, model_all$trait, model_all$feature_id), paste(model2$layer, model2$trait, model2$feature_id))
+model_all$time_responsive <- !is.na(ref)
+model_all$fdr_time_responsive <- model2$fdr[ref]
+saveRDS(model_all, result_path("clinical_association", "all_features.rds"))
+
+# Adiposity- and glycemia-associated features (Table S45).
 feature_sets <- unique(significant[, c("layer", "feature_id")])
 feature_sets$node <- paste(feature_sets$layer, feature_sets$feature_id, sep = "::")
 key <- paste(significant$layer, significant$feature_id, sep = "::")
@@ -46,7 +43,7 @@ feature_sets$adiposity <- feature_sets$node %in% key[significant$trait %in% ADIP
 feature_sets$glycemia  <- feature_sets$node %in% key[significant$trait %in% GLYCEMIC_TRAITS]
 feature_sets$shared    <- feature_sets$adiposity & feature_sets$glycemia
 
-# ---------------- Part 3: KEGG analysis of adiposity and glycemia feature sets (Figure 5D; Table S9.2) ----------------
+# ---------------- Part 3: KEGG analysis of adiposity and glycemia feature sets (Figure 5D; Table S46) ----------------
 # Background: all tested features of the layer with a KEGG mapping.
 species_pathways <- read.csv(file.path(DATA_DIR, "microbiome", "species_kegg_pathways.csv"))
 set_enrichment <- rbind_list(lapply(setdiff(LAYERS, "fecal_metatranscriptome"), function(layer) {
@@ -59,7 +56,7 @@ set_enrichment <- rbind_list(lapply(setdiff(LAYERS, "fecal_metatranscriptome"), 
   kegg_ora_layer(layer, sets, colnames(prep$z), prep$annotation, species_pathways)
 }))
 
-# ---------------- Part 4: correlation networks of the feature sets (Figure 5E-F; Table S9.3) ----------------
+# ---------------- Part 4: correlation networks of the feature sets (Figure 5E-F; Table S47) ----------------
 # One pooled BH adjustment over all pairs of associated features; each set uses the pairs among its own members.
 tests <- correlate_pairs(wide_feature_table(feature_sets), feature_sets$node)
 tests$cross_layer <- sub("::.*$", "", tests$node1) != sub("::.*$", "", tests$node2)
@@ -75,7 +72,7 @@ set_networks <- lapply(c(Adiposity = "adiposity", Glycemia = "glycemia"), functi
 saveRDS(list(model2 = model2, feature_sets = feature_sets, set_enrichment = set_enrichment, set_networks = set_networks),
         result_path("clinical_association", "model2.rds"))
 
-# ---------------- Part 5: adjustment for time-varying BMI (Tables S9.4-S9.5) ----------------
+# ---------------- Part 5: adjustment for time-varying BMI (Tables S48-S49) ----------------
 bmi_adjusted <- associate(GLYCEMIC_TRAITS, adjust_bmi = TRUE)
 ref <- model2[match(paste(bmi_adjusted$layer, bmi_adjusted$trait, bmi_adjusted$feature_id),
                     paste(model2$layer, model2$trait, model2$feature_id)), ]
@@ -86,7 +83,7 @@ bmi_adjusted$category <- ifelse(!is_sig(bmi_adjusted$fdr_model2), "Not significa
   ifelse(is_sig(bmi_adjusted$fdr) & sign(bmi_adjusted$beta) == sign(bmi_adjusted$beta_model2), "BMI-independent", "BMI-dependent"))
 saveRDS(bmi_adjusted, result_path("clinical_association", "bmi_adjusted.rds"))
 
-# ---------------- Part 6: mediation by trajectory-cluster scores (Tables S10.1-S10.2) ----------------
+# ---------------- Part 6: mediation by trajectory-cluster scores (Tables S50-S51) ----------------
 # Change in BMI or weight -> change in mediator -> change in HbA1c; linear models adjusted for baseline HbA1c, the baseline
 # mediator, age, sex and diet group; indirect effect from participant bootstrap resamples.
 window_data <- function(meta, mediator, end) {
@@ -134,7 +131,7 @@ info <- rbind_list(lapply(candidates[jobs$candidate], function(c) data.frame(lay
 mediation <- data.frame(info, exposure = jobs$exposure, rbind_list(fits))
 mediation$fdr <- stats::ave(mediation$p, mediation$layer, mediation$window, mediation$exposure, FUN = function(p) stats::p.adjust(p, "BH"))
 
-# ---------------- Part 7: serial mediation, metagenomic cluster -> fecal metabolite cluster (Table S10.2) ----------------
+# ---------------- Part 7: serial mediation, metagenomic cluster -> fecal metabolite cluster (Table S51) ----------------
 serial_mediation <- function(d, exposure, n_boot, seed) {
   cov <- covariates(serial = TRUE)
   bootstrap_indirect(d, list(c("delta_m1", exposure, cov), c("delta_m2", exposure, "delta_m1", cov),
@@ -154,7 +151,7 @@ serial[c("m1", "m2")] <- lapply(serial[c("m1", "m2")], function(k) sub("^.* ", "
 serial$fdr <- stats::ave(serial$p, serial$window, serial$exposure, FUN = function(p) stats::p.adjust(p, "BH"))
 saveRDS(list(mediation = mediation, serial = serial), result_path("mediation", "cluster_mediation.rds"))
 
-# ---------------- Part 8: high-dimensional mediation with HIMA (Tables S10.3-S10.4) ----------------
+# ---------------- Part 8: high-dimensional mediation with HIMA (Tables S52-S53) ----------------
 # De-biased lasso HIMA: sure independence screening of the top ceiling(2n / log n) mediators, de-biased lasso for the
 # outcome model, least squares for the mediator models and joint significance by HDMT FDR. Mediators: change in every
 # time-responsive feature of a layer, residualized on its baseline level. Covariates: baseline HbA1c, age, sex, diet group.

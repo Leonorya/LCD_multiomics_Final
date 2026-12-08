@@ -1,6 +1,6 @@
-# Figure 1 and Tables S1, S3 and S4: clinical outcomes, time effects of omics features, visit localization and
-# effect modification by diet group, sex and pre-intervention metformin use.
-# Input : data/clinical.csv, data/medication.csv, results/preprocessed/<layer>.rds
+# Figure 1 and Tables S1-S5 and S14-S24: participant flow, clinical outcomes, time effects of omics features, visit
+# localization and effect modification by diet group, sex and pre-intervention metformin use.
+# Input : data/clinical.csv, data/medication.csv, data/enrolled.csv, results/preprocessed/<layer>.rds
 # Output: results/clinical/*.rds, results/time_model/<layer>.rds, results/effect_modification/features.rds
 source("analysis/utils.R")
 
@@ -9,16 +9,21 @@ BASELINE_CONTINUOUS <- c("age", "diabetes_duration", "weight", "bmi", "waist", "
                          "muscle_pct", "liver_fat", "pancreatic_fat", "hba1c", "fpg", "homa2_ir", "homa2_b", "homa2_s")
 BASELINE_CATEGORICAL <- c("sex", "education", "n_glucose_lowering_drugs", "metformin", "family_history_diabetes",
                           "hypertension", "hyperlipidemia", "diet_group")
-CATEGORICAL_S1.2 <- c("sex", "education", "n_glucose_lowering_drugs", "family_history_diabetes", "hypertension", "hyperlipidemia")
-CATEGORICAL_S1.3 <- c("sex", "diet_group")
+CATEGORICAL_FECAL <- c("sex", "education", "n_glucose_lowering_drugs", "family_history_diabetes", "hypertension", "hyperlipidemia")
+CATEGORICAL_REMISSION <- c("sex", "diet_group")
+WITHDRAWAL_CONTINUOUS  <- c("age", "diabetes_duration", "weight", "bmi", "liver_fat", "pancreatic_fat", "hba1c", "fpg", "homa2_ir")
+WITHDRAWAL_CATEGORICAL <- c("sex", "diet_group", "n_glucose_lowering_drugs")
 CHANGE_VARS <- c("weight", "bmi", "waist", "body_fat_pct", "muscle_mass", "liver_fat", "pancreatic_fat", "hba1c", "fpg", "homa2_ir")
 MODIFIERS <- c("diet", "sex", "metformin")
 
 clinical <- read.csv(file.path(DATA_DIR, "clinical.csv"))
 clinical$visit <- as.character(clinical$visit)
 medication <- read.csv(file.path(DATA_DIR, "medication.csv"))   # participant_id, metformin (0/1, before the intervention)
+# One row per enrolled participant: participant_id, diet_group, baseline characteristics, last_weight_week (last visit with a
+# body weight measurement) and withdrawal_reason.
+enrolled <- read.csv(file.path(DATA_DIR, "enrolled.csv"))
 
-# ---------------- Part 2: clinical outcomes (Figure 1B; Tables S1.1-S1.3) ----------------
+# ---------------- Part 2: clinical outcomes (Figure 1B; Tables S1, S2 and S5) ----------------
 blood_ids <- unique(load_layer("serum_proteome")$metadata$participant_id)
 stool_ids <- unique(load_layer("fecal_metagenome")$metadata$participant_id)
 cohort <- clinical[clinical$participant_id %in% blood_ids, ]
@@ -35,7 +40,7 @@ clinical_change <- rbind_list(lapply(CHANGE_VARS, function(v) {
              p = stats::t.test(m[[3]], m[[2]], paired = TRUE)$p.value)
 }))
 
-# Baseline characteristics (Tables S1.1-S1.3).
+# Baseline characteristics (Tables S1, S2 and S5).
 describe <- function(d) rbind(
   rbind_list(lapply(BASELINE_CONTINUOUS, function(v)
     data.frame(variable = v, level = "", value = sprintf("%.1f (%.1f)", mean(d[[v]], na.rm = TRUE), stats::sd(d[[v]], na.rm = TRUE))))),
@@ -51,8 +56,8 @@ compare_baseline <- function(group, welch, categorical_vars, categorical_test) {
 baseline_all       <- describe(baseline)
 baseline_by_fecal  <- lapply(split(baseline, baseline$fecal_included), describe)
 baseline_by_remission <- lapply(split(baseline, baseline$remission_w24), describe)
-baseline_fecal     <- compare_baseline(baseline$fecal_included, welch = FALSE, CATEGORICAL_S1.2, stats::chisq.test)
-baseline_remission <- compare_baseline(baseline$remission_w24, welch = TRUE, CATEGORICAL_S1.3, stats::fisher.test)
+baseline_fecal     <- compare_baseline(baseline$fecal_included, welch = FALSE, CATEGORICAL_FECAL, stats::chisq.test)
+baseline_remission <- compare_baseline(baseline$remission_w24, welch = TRUE, CATEGORICAL_REMISSION, stats::fisher.test)
 
 # Remission and weight loss of at least 10% at weeks 12 and 24.
 base_weight <- stats::setNames(baseline$weight, baseline$participant_id)
@@ -65,7 +70,35 @@ saveRDS(list(change = clinical_change, baseline_all = baseline_all, baseline_by_
              baseline_by_remission = baseline_by_remission, baseline_fecal = baseline_fecal, baseline_remission = baseline_remission,
              outcomes = outcomes, cohort = cohort), result_path("clinical", "clinical_outcomes.rds"))
 
-# ---------------- Part 3: time model and visit localization (Figure 1C-E; Tables S3) ----------------
+# ---------------- Part 3: participant flow and withdrawal (Tables S3-S4) ----------------
+# Withdrawal time: interval after the last visit with a body weight measurement.
+enrolled$completed <- enrolled$participant_id %in% blood_ids
+enrolled$n_glucose_lowering_drugs <- pmin(enrolled$n_glucose_lowering_drugs, 2)   # 0, 1, 2 or more
+withdrew <- enrolled[!enrolled$completed, ]
+withdrew$interval <- cut(withdrew$last_weight_week, c(4, 8, 12, 24), right = FALSE,
+                         labels = c("Weeks 4 to 8", "Weeks 8 to 12", "Weeks 12 to 24"))
+remaining <- sapply(VISITS, function(v) table(factor(enrolled$diet_group[enrolled$last_weight_week >= as.numeric(v)],
+                                                     levels = sort(unique(enrolled$diet_group)))))
+analyzed <- sapply(list(blood = blood_ids, stool = stool_ids), function(ids) table(enrolled$diet_group[enrolled$participant_id %in% ids]))
+participant_flow <- list(enrolled = table(enrolled$diet_group), withdrawal_time = table(withdrew$interval, withdrew$diet_group),
+                         withdrawal_reason = table(withdrew$withdrawal_reason, withdrew$diet_group),
+                         remaining_at_visit = remaining, omics_participants = analyzed)
+
+# Baseline characteristics of participants who withdrew and who completed: Welch t tests and Fisher exact tests.
+baseline_withdrawal <- rbind(
+  rbind_list(lapply(WITHDRAWAL_CONTINUOUS, function(v)
+    data.frame(variable = v, p = stats::t.test(enrolled[[v]] ~ enrolled$completed, var.equal = FALSE)$p.value))),
+  rbind_list(lapply(WITHDRAWAL_CATEGORICAL, function(v)
+    data.frame(variable = v, p = stats::fisher.test(table(enrolled[[v]], enrolled$completed))$p.value))))
+saveRDS(list(flow = participant_flow, baseline = baseline_withdrawal,
+             baseline_by_completion = lapply(split(enrolled, enrolled$completed), function(d) {
+               rbind(rbind_list(lapply(WITHDRAWAL_CONTINUOUS, function(v)
+                       data.frame(variable = v, level = "", value = sprintf("%.1f (%.1f)", mean(d[[v]], na.rm = TRUE), stats::sd(d[[v]], na.rm = TRUE))))),
+                     rbind_list(lapply(WITHDRAWAL_CATEGORICAL, function(v) { n <- table(d[[v]])
+                       data.frame(variable = v, level = names(n), value = sprintf("%d (%.1f)", as.integer(n), 100 * as.numeric(n) / sum(n))) })))
+             })), result_path("clinical", "withdrawal.rds"))
+
+# ---------------- Part 4: time model and visit localization (Figure 1C-E; Tables S14-S20) ----------------
 for (layer in LAYERS) {
   prep <- load_layer(layer)
   fits <- par_map(colnames(prep$z), function(id, z, meta) fit_time_lmm(z[, id], meta), z = prep$z, meta = prep$metadata)
@@ -81,7 +114,7 @@ for (layer in LAYERS) {
   saveRDS(res, result_path("time_model", paste0(layer, ".rds")))
 }
 
-# ---------------- Part 4: effect modification of time-responsive features (Tables S4.1, S4.3, S4.4) ----------------
+# ---------------- Part 5: effect modification of time-responsive features (Tables S21, S23 and S24) ----------------
 # Trajectory-cluster scores are tested in Figure3_fecal_diversity_trajectories.R after all layers are clustered.
 modification <- rbind_list(lapply(LAYERS, function(layer) {
   prep <- load_layer(layer)
@@ -99,7 +132,7 @@ modification <- rbind_list(lapply(LAYERS, function(layer) {
 modification_summary <- rbind_list(lapply(split(modification, list(modification$layer, modification$modifier), drop = TRUE),
   function(d) data.frame(layer = d$layer[1], modifier = d$modifier[1], summarize_modification(d))))
 
-# Pattern behind time x diet interactions: mean sign-aligned level by diet group and visit (Table S4.4).
+# Pattern behind time x diet interactions: mean sign-aligned level by diet group and visit (Table S24).
 interaction_pattern <- rbind_list(lapply(LAYERS, function(layer) {
   sig <- modification$feature_id[modification$layer == layer & modification$modifier == "diet" & is_sig(modification$fdr_interaction)]
   if (!length(sig)) return(NULL)

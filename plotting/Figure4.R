@@ -72,7 +72,7 @@ p_d <- ggplot(stars) +
 e <- net$module_enrichment
 p_e <- plot_kegg(e, paste(sub("Module", "Module ", e$set), SHORT_LAYER_LABELS[e$layer], sep = " · "))
 
-figure <- ((p_a + labs(title = "(A) Cross-omics network")) / (p_b + labs(title = "(B) Module composition"))) |
-  ((p_c + labs(title = "(C) Hub features per module")) / (p_d + labs(title = "(D) Strongest cross-layer partners of each module hub"))) |
-  (p_e + labs(title = "(E) KEGG pathways of cross-layer modules"))
+figure <- ((p_a + panel_label("(A)")) / (p_b + panel_label("(B)"))) |
+  ((p_c + panel_label("(C)")) / (p_d + panel_label("(D)"))) |
+  (p_e + panel_label("(E)"))
 save_figure(figure, "Figure4", 297, 210)
